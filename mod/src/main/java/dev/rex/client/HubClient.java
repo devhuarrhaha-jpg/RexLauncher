@@ -160,7 +160,7 @@ final class HubClient {
 
     private String signIn() throws Exception {
         Pass p = source.get();
-        if (p == null) throw new Refused("This needs a real Minecraft account. Start the game from the launcher.");
+        if (p == null) throw new Refused("Mojang didn't confirm your account. Restart the game from the launcher and try again.");
         JsonObject start = post("/auth/start", new JsonObject());
         String code = start.get("code").getAsString();
         Signature s = Signature.getInstance("SHA256withRSA");

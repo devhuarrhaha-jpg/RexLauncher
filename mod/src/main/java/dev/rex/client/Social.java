@@ -3,7 +3,10 @@ package dev.rex.client;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.exceptions.MinecraftClientHttpException;
 import com.mojang.authlib.properties.Property;
+import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -11,6 +14,10 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Crypt;
+import net.minecraft.world.entity.player.ProfileKeyPair;
+import net.minecraft.world.entity.player.ProfilePublicKey;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -110,14 +117,48 @@ final class Social {
         admin = false;
     }
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("Rex Friends");
+
     /** Runs on the hub's thread, because it may wait for Mojang. */
     private static HubClient.Pass pass() throws Exception {
         Minecraft mc = Minecraft.getInstance();
-        var pair = mc.getProfileKeyPairManager().prepareKeyPair().get(20, TimeUnit.SECONDS).orElse(null);
-        Property skin = mc.getGameProfile().properties().get("textures").stream().filter(Property::hasSignature).findFirst().orElse(null);
-        if (pair == null || skin == null) return null;
+        ProfileKeyPair pair = mc.getProfileKeyPairManager().prepareKeyPair().get(20, TimeUnit.SECONDS).orElse(null);
+        if (pair == null) pair = certificate(mc);
+        Property skin = signed(mc.getGameProfile());
+        if (skin == null) {
+            var again = mc.services().sessionService().fetchProfile(mc.getUser().getProfileId(), true);
+            if (again != null) skin = signed(again.profile());
+        }
+        if (pair == null || skin == null) {
+            LOG.warn("Can't sign in: Mojang gave no {}", pair == null ? "certificate" : "signed profile");
+            return null;
+        }
         var key = pair.publicKey().data();
         return new HubClient.Pass(mc.getUser().getProfileId(), pair.privateKey(), key.key().getEncoded(), key.expiresAt().toEpochMilli(), key.keySignature(), skin.value(), skin.signature());
+    }
+
+    private static Property signed(GameProfile p) { return p.properties().get("textures").stream().filter(Property::hasSignature).findFirst().orElse(null); }
+
+    private static ProfileKeyPair own;
+
+    /**
+     * Mods like No Chat Reports keep the game from loading its certificate so that chat stays unsigned. Rex asks Mojang
+     * for it directly, uses it for this sign-in only, and never hands it to the game, so chat is still unsigned.
+     */
+    private static ProfileKeyPair certificate(Minecraft mc) throws Exception {
+        if (own != null && !own.dueRefresh()) return own;
+        try {
+            var r = new YggdrasilAuthenticationService(mc.getProxy()).createUserApiService(mc.getUser().getAccessToken()).getKeyPair();
+            if (r == null || r.keyPair() == null || r.publicKeySignature() == null) return null;
+            byte[] signature = new byte[r.publicKeySignature().remaining()];
+            r.publicKeySignature().duplicate().get(signature);
+            return own = new ProfileKeyPair(Crypt.stringToPemRsaPrivateKey(r.keyPair().privateKey()),
+                    new ProfilePublicKey(new ProfilePublicKey.Data(Instant.parse(r.expiresAt()), Crypt.stringToRsaPublicKey(r.keyPair().publicKey()), signature)), Instant.parse(r.refreshedAfter()));
+        } catch (MinecraftClientHttpException e) {
+            LOG.warn("Mojang refused the certificate with code {}", e.getStatus());
+            if (e.getStatus() == 401 || e.getStatus() == 403) return null; // not signed in
+            throw e; // busy or down, so try again later
+        }
     }
 
     private static void changed(HubClient.Status s, String w) {
