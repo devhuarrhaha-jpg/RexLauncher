@@ -63,12 +63,19 @@ final class Canvas {
     }
 
     void draw(Ui ui, int x, int y, int dw, int dh) {
+        upload();
+        show(ui, x, y, dw, dh);
+    }
+
+    /** Sends the picture to the graphics card. */
+    void upload() {
         NativeImage img = texture.getPixels();
         if (img == null) return;
         for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) img.setPixel(i, j, px[j * w + i]);
         texture.upload();
-        show(ui, x, y, dw, dh);
     }
+
+    Identifier id() { return id; }
 
     /** Draws what was painted last, without painting again. */
     void show(Ui ui, int x, int y, int dw, int dh) {

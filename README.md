@@ -13,6 +13,12 @@ because Rex uses it to sign in and start the game. Rex never sees your password.
 **What it connects to:** Modrinth, CurseForge, Mojang, the mod loader sites and GitHub (for updates). It has no analytics.
 The mod's AI chat only sends messages when you write one, to the service you picked.
 
+**Rex Friends** is off until you turn it on in the phone. Then the mod connects to the Rex server, which stores your Minecraft name and id,
+your friends and blocks, what your character wears, when you were last online, and your chats for 30 days. Your friends see whether you're
+online and which server you're on, unless you hide it. If you report someone, the last messages between you are kept for up to 90 days so
+they can be looked at. "Delete everything about me" in the app's settings removes everything
+except reports about you and the fact that someone blocked you.
+
 ## Releasing
 
 Push a tag such as `v2.1.0`. GitHub builds the mod and the launcher and publishes both. Launchers from an earlier release update themselves.
@@ -34,6 +40,11 @@ The icon and version info come from `rsrc_windows_amd64.syso`, built from `asset
 `assets/client/RexClient.jar` is the mod that ships inside the launcher. Replace it after building a new mod.
 
 Tests: `go test -mod=vendor -tags "demo novulkan" .` (uses a fake web service, no internet needed).
+
+## The Rex server
+
+`server/` is a Cloudflare Worker with one Durable Object. `npm install && npm test` runs it locally with pretend players, and
+`npx wrangler deploy` puts it online. The people who can read reports and ban are listed under `ADMINS` in `wrangler.jsonc`.
 
 ## Rex Client Fabric mod
 

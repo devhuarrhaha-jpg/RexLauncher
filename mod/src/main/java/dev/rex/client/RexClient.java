@@ -68,6 +68,9 @@ public class RexClient implements ClientModInitializer {
         sneakKey = bind("key.rexclient.sneak", GLFW.GLFW_KEY_N);
         phoneKey = bind("key.rexclient.phone", GLFW.GLFW_KEY_O);
         Fun.init();
+        net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, layers, context) -> {
+            if (renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> players) layers.register(new WearLayer(players));
+        });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("rexclient", "hud"),
                 (g, delta) -> Hud.render(g));
         ClientTickEvents.END_CLIENT_TICK.register(RexClient::tick);
@@ -82,6 +85,8 @@ public class RexClient implements ClientModInitializer {
     private static void tick(Minecraft mc) {
         ClientTweaks.tick(mc);
         Boost.clientTick();
+        Social.tick(mc);
+        Wear.tick(mc);
         while (menuKey.consumeClick()) {
             mc.setScreen(new MenuScreen());
         }

@@ -14,7 +14,8 @@
     "FrameMixin",
     "FarEntityMixin",
     "ParticleMixin",
-    "FakeFpsMixin"
+    "FakeFpsMixin",
+    "CapeMixin"
   ],
   "injectors": {
     "defaultRequire": 0

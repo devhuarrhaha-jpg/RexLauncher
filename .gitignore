@@ -3,3 +3,5 @@
 .gradle/
 build/
 run/
+server/node_modules/
+server/.wrangler/

@@ -133,4 +133,15 @@ final class Icons {
     static final String TEST_TUBE = "\ue405";
 
     private Icons() { }
+    static final String SHIRT = "\ue1ca";
+    static final String ELLIPSIS = "\ue0b6";
+    static final String BAN = "\ue051";
+    static final String USER_MINUS = "\ue1a1";
+    static final String FLAG = "\ue0d1";
+    static final String GLASSES = "\ue20d";
+    static final String LOG_IN = "\ue10d";
+    static final String ROTATE_CW = "\ue149";
+    static final String CAT = "\ue38c";
+    static final String CROWN = "\ue1d6";
+    static final String USER_PLUS = "\ue1a2";
 }

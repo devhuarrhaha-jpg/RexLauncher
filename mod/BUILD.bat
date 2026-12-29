@@ -31,13 +31,13 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist "build\libs\rexclient-2.1.0.jar" (
-  echo Could not find build\libs\rexclient-2.1.0.jar
+if not exist "build\libs\rexclient-2.2.0.jar" (
+  echo Could not find build\libs\rexclient-2.2.0.jar
   echo Check the Gradle build output above.
   pause
   exit /b 1
 )
-copy /y "build\libs\rexclient-2.1.0.jar" ".\rexclient-2.1.0.jar"
-echo DONE: rexclient-2.1.0.jar
+copy /y "build\libs\rexclient-2.2.0.jar" ".\rexclient-2.2.0.jar"
+echo DONE: rexclient-2.2.0.jar
 pause
 endlocal

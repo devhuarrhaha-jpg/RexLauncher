@@ -32,6 +32,12 @@ final class Config {
         RexSettings.farScale = decimal(p, "farScale", 1, 0.25f, 4);
         RexSettings.fakeFps = Math.clamp(number(p, "fakeFps", 10), 2, 100);
         RexSettings.chaosSeconds = Math.clamp(number(p, "chaosSeconds", 12), 3, 60);
+        RexSettings.social = Boolean.parseBoolean(p.getProperty("social", "false"));
+        RexSettings.shareServer = Boolean.parseBoolean(p.getProperty("shareServer", "true"));
+        RexSettings.socialNotes = Boolean.parseBoolean(p.getProperty("socialNotes", "true"));
+        RexSettings.seeCosmetics = Boolean.parseBoolean(p.getProperty("seeCosmetics", "true"));
+        Social.mineChanged = Boolean.parseBoolean(p.getProperty("wear.changed", "false"));
+        for (String slot : Wear.SLOTS) if (!p.getProperty("wear." + slot, "").isEmpty()) Social.MINE.put(slot, p.getProperty("wear." + slot));
         HudItem.flowX = Math.clamp(number(p, "flowX", 4), 0, 4000);
         HudItem.flowY = Math.clamp(number(p, "flowY", 4), 0, 4000);
         for (HudItem i : HudItem.ALL.values()) {
@@ -98,6 +104,12 @@ final class Config {
         p.setProperty("farScale", String.valueOf(RexSettings.farScale));
         p.setProperty("fakeFps", String.valueOf(RexSettings.fakeFps));
         p.setProperty("chaosSeconds", String.valueOf(RexSettings.chaosSeconds));
+        p.setProperty("social", String.valueOf(RexSettings.social));
+        p.setProperty("shareServer", String.valueOf(RexSettings.shareServer));
+        p.setProperty("socialNotes", String.valueOf(RexSettings.socialNotes));
+        p.setProperty("seeCosmetics", String.valueOf(RexSettings.seeCosmetics));
+        p.setProperty("wear.changed", String.valueOf(Social.mineChanged));
+        Social.MINE.forEach((slot, id) -> p.setProperty("wear." + slot, id));
         p.setProperty("flowX", String.valueOf(HudItem.flowX));
         p.setProperty("flowY", String.valueOf(HudItem.flowY));
         p.setProperty("zoomStrength", String.valueOf(RexSettings.zoomStrength));

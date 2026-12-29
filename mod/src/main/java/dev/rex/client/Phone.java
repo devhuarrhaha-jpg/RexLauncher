@@ -12,6 +12,7 @@ import java.util.Random;
 /** A phone you can use while the game keeps running around you. */
 public class Phone extends RexScreen {
     private enum App {
+        FRIENDS("Friends", Icons.USERS, 0xFF3F7BD0), WARDROBE("Wardrobe", Icons.SHIRT, 0xFFC2653A),
         TV("CreepTV", Icons.TV, 0xFFB3263A), MUSIC("Music", Icons.MUSIC, 0xFF2FA85A), AI("AI Chat", Icons.BOT, 0xFF7A5AE0),
         SCROLL("DoomScroll", Icons.INFINITY, 0xFF1F2430), SNAKE("Snake", Icons.WORM, 0xFF4E9A3A), GHAST("Ghast Hop", Icons.GHOST, 0xFF4C8FD6),
         STONKS("Stonks", Icons.TRENDING_UP, 0xFFD08A1E), EFFECTS("Effects", Icons.SPARKLES, 0xFFD0509A), GAGS("Chaos", Icons.BIRD, 0xFF2D8E95);
@@ -58,6 +59,8 @@ public class Phone extends RexScreen {
         clipped(sx, sy, sw, sh, () -> {
             if (app == null) home();
             else switch (app) {
+                case FRIENDS -> friends();
+                case WARDROBE -> wardrobe();
                 case TV -> tv();
                 case MUSIC -> music();
                 case AI -> ai();
@@ -79,6 +82,7 @@ public class Phone extends RexScreen {
             }
         }
         // Status bar and home bar sit on top of every app.
+        Social.drawNotes(ui);
         boolean light = app == App.SCROLL || app == null;
         ui.text(java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")), sx + 12, sy + 10, "small", Ui.TEXT);
         String fps = Fun.fps(minecraft) + " FPS";
@@ -93,6 +97,9 @@ public class Phone extends RexScreen {
         app = a;
         appAt = System.currentTimeMillis();
         typing = null;
+        Social.reading = null;
+        chatWith = null;
+        page = Page.LIST;
         if (a == App.SNAKE) newSnake();
         if (a == App.GHAST) newGhast();
     }
@@ -136,8 +143,341 @@ public class Phone extends RexScreen {
             ui.icon(a.icon, 0, 0, 0xFFFFFFFF);
             ui.g.pose().popMatrix();
             ui.centre(a.label, ix, iy + 48, "small", 0xFFFFFFFF);
+            if (a == App.FRIENDS && Social.unread() > 0) {
+                String n = Social.unread() > 9 ? "9+" : String.valueOf(Social.unread());
+                ui.round(ix + 11, iy - 5, 15, 15, 7, 0xFFE0384C);
+                ui.centre(n, ix + 19, iy + 3, "small", 0xFFFFFFFF);
+            }
             area(ix - 22, iy, 44, 56, b -> go(a));
         }
+    }
+
+    // Friends
+
+    private enum Page { LIST, CHAT, SETTINGS, REPORTS }
+
+    private static Page page = Page.LIST;
+    private static java.util.UUID chatWith;
+    private final Field addName = new Field("Add by Minecraft name", 16), text = new Field("Message", 300);
+    private float friendScroll;
+    private boolean chatMenu;
+    private String armed = "";
+    private double armedAt;
+
+    /** Asks "Sure?" on the first click. */
+    private void sure(int bx, int by, int bw, String icon, String label, int kind, Runnable act) { sure(label, bx, by, bw, icon, label, kind, act); }
+
+    private void sure(String key, int bx, int by, int bw, String icon, String label, int kind, Runnable act) {
+        boolean on = armed.equals(key) && now() - armedAt < 3;
+        button(bx, by, bw, on ? null : icon, on ? "Sure?" : label, on ? 2 : kind, () -> {
+            if (on) {
+                armed = "";
+                act.run();
+            } else {
+                armed = key;
+                armedAt = now();
+            }
+        });
+    }
+
+    private void head(java.util.UUID id, int hx, int hy, int s) {
+        var skin = minecraft.playerSkinRenderCache().getOrDefault(net.minecraft.world.item.component.ResolvableProfile.createUnresolved(id)).playerSkin();
+        net.minecraft.client.gui.components.PlayerFaceRenderer.draw(ui.g, skin, hx, hy, s, Ui.withAlpha(0xFFFFFFFF, ui.alpha));
+    }
+
+    private void back(String name, Runnable act) {
+        iconButton(sx + 6, top(), Icons.CHEVRON_LEFT, "Back", Ui.DIM, act);
+        ui.centre(ui.fit(name, sw - 90, "bold"), sx + sw / 2, top() + 10, "bold", Ui.TEXT);
+    }
+
+    /** Wrapped small text, centred. Returns the y below it. */
+    private int say(String s, int y, int color) {
+        for (String l : ui.wrap(s, sw - 32, "small")) {
+            ui.centre(l, sx + sw / 2, y, "small", color);
+            y += 11;
+        }
+        return y;
+    }
+
+    private void friends() {
+        if (!RexSettings.social) {
+            bar("Friends");
+            ui.icon(Icons.USERS, sx + sw / 2, top() + 62, Theme.accent());
+            ui.centre("Rex Friends", sx + sw / 2, top() + 84, "head", Ui.TEXT);
+            int y = say("Add friends, chat, see who's online and join their server.", top() + 104, Ui.DIM) + 10;
+            y = say("Friends see when you play and on which server. Other Rex players can see your cosmetics.", y, Ui.DIM) + 10;
+            y = say("Chats go through the Rex server and are deleted after 30 days. Your password stays with Mojang.", y, Ui.DIM) + 14;
+            button(sx + sw / 2 - 50, y, 100, null, "Turn it on", 0, () -> Social.enable(true));
+            return;
+        }
+        if (!Social.online() && page != Page.SETTINGS) {
+            bar("Friends");
+            iconButton(sx + sw - 26, top(), Icons.SETTINGS, "Settings", Ui.DIM, () -> page = Page.SETTINGS);
+            boolean stopped = Social.status == HubClient.Status.STOPPED;
+            ui.icon(stopped ? Icons.CIRCLE_OFF : Icons.WIFI, sx + sw / 2, top() + 100, Ui.DIM);
+            ui.centre(stopped ? "Not connected" : "Connecting", sx + sw / 2, top() + 120, "bold", Ui.TEXT);
+            int y = say(Social.why, top() + 136, Ui.DIM);
+            if (stopped) button(sx + sw / 2 - 40, y + 8, 80, null, "Try again", 0, Social::retry);
+            return;
+        }
+        switch (page) {
+            case LIST -> friendList();
+            case CHAT -> friendChat();
+            case SETTINGS -> friendSettings();
+            case REPORTS -> reports();
+        }
+    }
+
+    private void friendList() {
+        bar("Friends");
+        iconButton(sx + sw - 26, top(), Icons.SETTINGS, "Settings", Ui.DIM, () -> page = Page.SETTINGS);
+        if (Social.admin) iconButton(sx + sw - 46, top(), Icons.SHIELD, "Reports", Ui.DIM, () -> {
+            page = Page.REPORTS;
+            Social.send("reports");
+        });
+        int from = top() + 26, to = bottom() - 40;
+        int count = Social.IN.size() * 40 + Social.OUT.size() * 28 + Social.FRIENDS.size() * 34;
+        friendScroll = Math.clamp(friendScroll, 0, Math.max(0, count - (to - from)));
+        clipped(sx, from, sw, to - from, () -> {
+            int y = from - Math.round(friendScroll);
+            for (Social.Person p : List.copyOf(Social.IN)) {
+                ui.round(sx + 6, y, sw - 12, 36, 6, 0xFF22283A);
+                head(p.id(), sx + 14, y + 8, 20);
+                ui.text(ui.fit(p.name(), 78, "bold"), sx + 41, y + 13, "bold", Ui.TEXT);
+                ui.text("Wants to be friends", sx + 41, y + 24, "small", Ui.DIM);
+                iconButton(sx + sw - 52, y + 8, Icons.CHECK, "Accept", Theme.accent(), () -> Social.about("accept", p.id()));
+                iconButton(sx + sw - 30, y + 8, Icons.X, "Decline", Ui.DIM, () -> Social.about("remove", p.id()));
+                y += 40;
+            }
+            for (Social.Friend f : List.copyOf(Social.FRIENDS)) {
+                boolean over = hover(sx + 6, y, sw - 12, 32);
+                if (over) ui.round(sx + 6, y, sw - 12, 32, 6, 0xFF22252A);
+                head(f.id, sx + 12, y + 5, 22);
+                if (!f.on) ui.fill(sx + 12, y + 5, 22, 22, 0x90111316);
+                else {
+                    ui.round(sx + 28, y + 21, 9, 9, 4, 0xFF111316);
+                    ui.round(sx + 30, y + 23, 5, 5, 2, Ui.GREEN);
+                }
+                ui.text(ui.fit(f.name, 100, "bold"), sx + 43, y + 11, "bold", f.on ? Ui.TEXT : Ui.DIM);
+                ui.text(ui.fit(Social.doing(f), Social.joinable(f) ? 92 : 128, "small"), sx + 43, y + 22, "small", Ui.DIM);
+                area(sx + 6, y, sw - 12, 32, b -> chat(f.id));
+                if (Social.joinable(f)) sure("join" + f.id, sx + sw - 52, y + 6, 42, null, "Join", 1, () -> Social.join(f));
+                if (f.unread > 0) {
+                    int nx = sx + sw - (Social.joinable(f) ? 70 : 26);
+                    ui.round(nx, y + 9, 14, 14, 7, 0xFFE0384C);
+                    ui.centre(f.unread > 9 ? "9+" : String.valueOf(f.unread), nx + 7, y + 16, "small", 0xFFFFFFFF);
+                }
+                y += 34;
+            }
+            for (Social.Person p : List.copyOf(Social.OUT)) {
+                ui.text(ui.fit(p.name(), 80, "text"), sx + 14, y + 12, "text", Ui.DIM);
+                ui.text("Waiting", sx + sw - 66, y + 12, "small", 0xFF6B7076);
+                iconButton(sx + sw - 28, y + 2, Icons.X, "Take back", Ui.DIM, () -> Social.about("remove", p.id()));
+                y += 28;
+            }
+            if (count == 0) {
+                ui.icon(Icons.USER_PLUS, sx + sw / 2, from + 70, Ui.DIM);
+                ui.centre("No friends yet", sx + sw / 2, from + 90, "bold", Ui.TEXT);
+                say("Type their Minecraft name below. They need Rex Friends too.", from + 104, Ui.DIM);
+            }
+        });
+        String line = Social.line();
+        if (!line.isEmpty()) ui.centre(ui.fit(line, sw - 16, "small"), sx + sw / 2, bottom() - 31, "small", Social.lineBad ? Ui.RED : Ui.GREEN);
+        addName.enter = this::add;
+        field(addName, sx + 8, bottom() - 22, sw - 40, null);
+        iconButton(sx + sw - 28, bottom() - 22, Icons.USER_PLUS, "Add", Theme.accent(), this::add);
+    }
+
+    private void add() {
+        if (addName.value.isBlank()) return;
+        Social.send("add", "name", addName.value.trim());
+        addName.set("");
+    }
+
+    private void chat(java.util.UUID id) {
+        chatWith = id;
+        page = Page.CHAT;
+        chatScroll = 0;
+        chatMenu = false;
+        text.set("");
+        typing = text;
+        Social.open(id);
+    }
+
+    private void leaveChat() {
+        page = Page.LIST;
+        Social.reading = null;
+        typing = null;
+    }
+
+    private void friendChat() {
+        Social.Friend f = chatWith == null ? null : Social.friend(chatWith);
+        if (f == null) {
+            leaveChat();
+            return;
+        }
+        Social.reading = f.id;
+        back(f.name, this::leaveChat);
+        ui.centre(ui.fit(Social.doing(f), sw - 60, "small"), sx + sw / 2, top() + 22, "small", f.on ? Ui.GREEN : Ui.DIM);
+        iconButton(sx + sw - 26, top(), Icons.ELLIPSIS, "More", Ui.DIM, () -> chatMenu = !chatMenu);
+        int from = top() + 32;
+        if (Social.joinable(f)) {
+            sure(sx + 8, from, sw - 16, Icons.LOG_IN, "Join " + ui.fit(f.where, 110, "bold"), 0, () -> Social.join(f));
+            from += 26;
+        }
+        if (chatMenu) {
+            int w = (sw - 24) / 3;
+            sure(sx + 8, from, w, null, "Unfriend", 1, () -> Social.about("remove", f.id));
+            sure(sx + 12 + w, from, w, null, "Block", 2, () -> Social.about("block", f.id));
+            sure(sx + 16 + 2 * w, from, w, null, "Report", 2, () -> {
+                Social.send("report", "id", f.id.toString().replace("-", ""), "reason", "From chat");
+                chatMenu = false;
+            });
+            from += 26;
+        }
+        List<Ai.Line> lines = new ArrayList<>();
+        for (Social.Msg m : Social.CHATS.getOrDefault(f.id, List.of())) lines.add(new Ai.Line(m.mine(), m.text()));
+        int to = bottom() - 28;
+        String line = Social.line();
+        if (!line.isEmpty()) {
+            ui.centre(ui.fit(line, sw - 16, "small"), sx + sw / 2, to - 4, "small", Social.lineBad ? Ui.RED : Ui.GREEN);
+            to -= 12;
+        }
+        if (lines.isEmpty()) ui.centre("Say hi", sx + sw / 2, from + 60, "text", Ui.DIM);
+        bubbles(lines, from, to, false);
+        text.enter = this::sendText;
+        field(text, sx + 8, bottom() - 22, sw - 40, null);
+        iconButton(sx + sw - 28, bottom() - 22, Icons.SEND, "Send", Theme.accent(), this::sendText);
+    }
+
+    private void sendText() {
+        if (text.value.isBlank() || chatWith == null) return;
+        Social.send("msg", "id", chatWith.toString().replace("-", ""), "text", text.value.trim());
+        text.set("");
+        chatScroll = 0;
+    }
+
+    private void friendSettings() {
+        back("Friends settings", () -> page = Page.LIST);
+        int y = top() + 34;
+        y = option(y, "Show my server", "Friends can see and join it", RexSettings.shareServer, () -> RexSettings.shareServer = !RexSettings.shareServer);
+        y = option(y, "Notifications", "Messages, requests, who's on", RexSettings.socialNotes, () -> RexSettings.socialNotes = !RexSettings.socialNotes);
+        y = option(y, "Others' cosmetics", "See what Rex players wear", RexSettings.seeCosmetics, () -> RexSettings.seeCosmetics = !RexSettings.seeCosmetics);
+        if (!Social.BLOCKED.isEmpty()) {
+            ui.text("Blocked", sx + 12, y + 6, "bold", Ui.TEXT);
+            y += 16;
+            for (Social.Person p : List.copyOf(Social.BLOCKED)) {
+                if (y > bottom() - 84) break;
+                ui.text(ui.fit(p.name(), 100, "text"), sx + 12, y + 10, "text", Ui.DIM);
+                button(sx + sw - 72, y, 62, null, "Unblock", 1, () -> Social.about("unblock", p.id()));
+                y += 24;
+            }
+        }
+        button(sx + 10, bottom() - 48, sw - 20, null, "Turn off Rex Friends", 1, () -> {
+            page = Page.LIST;
+            Social.enable(false);
+        });
+        sure(sx + 10, bottom() - 23, sw - 20, null, "Delete everything about me", 2, () -> {
+            page = Page.LIST;
+            Social.send("wipe");
+        });
+    }
+
+    private int option(int y, String name, String about, boolean on, Runnable flip) {
+        ui.text(name, sx + 12, y + 6, "bold", Ui.TEXT);
+        ui.text(about, sx + 12, y + 18, "small", Ui.DIM);
+        toggle(sx + sw - 36, y + 5, "fs" + name, on, () -> {
+            flip.run();
+            Config.save();
+        });
+        return y + 32;
+    }
+
+    private void reports() {
+        back("Reports", () -> page = Page.LIST);
+        int from = top() + 28, to = bottom() - 4;
+        clipped(sx, from, sw, to - from, () -> {
+            int y = from - Math.round(friendScroll);
+            if (Social.REPORTS.isEmpty()) ui.centre("Nothing to look at", sx + sw / 2, from + 60, "text", Ui.DIM);
+            for (Social.Report r : List.copyOf(Social.REPORTS)) {
+                List<String> log = r.log().subList(Math.max(0, r.log().size() - 6), r.log().size());
+                int h = 68 + log.size() * 11;
+                ui.round(sx + 6, y, sw - 12, h - 4, 6, 0xFF1D2024);
+                ui.text(ui.fit(r.name(), sw - 40, "bold"), sx + 14, y + 11, "bold", Ui.TEXT);
+                ui.text(ui.fit("Reported by " + r.by(), sw - 40, "small"), sx + 14, y + 23, "small", Ui.DIM);
+                for (int i = 0; i < log.size(); i++) ui.text(ui.fit(log.get(i), sw - 32, "small"), sx + 14, y + 35 + i * 11, "small", 0xFFC6CACD);
+                int by = y + h - 28;
+                sure("ban" + r.n(), sx + 14, by, 60, null, "Ban", 2, () -> Social.about("ban", r.id()));
+                button(sx + 80, by, 60, null, "Dismiss", 1, () -> Social.send("dismiss", "n", String.valueOf(r.n())));
+                y += h;
+            }
+        });
+    }
+
+    // Wardrobe
+
+    private static int slot;
+    private static boolean behind;
+    private float wearScroll;
+
+    private void wardrobe() {
+        bar("Wardrobe");
+        iconButton(sx + sw - 26, top(), Icons.ROTATE_CW, "Turn around", Ui.DIM, () -> behind = !behind);
+        int py = top() + 24, ph = 128;
+        for (int i = 0; i < ph; i += 2) ui.fill(sx, py + i, sw, 2, Ui.mix(0xFF2A3350, 0xFF14171F, i / (float) ph));
+        preview(sx, py, sw, ph);
+        int ty = py + ph + 6, tx = sx + 6;
+        for (int i = 0; i < Wear.SLOTS.length; i++) {
+            int n = i, w = ui.width(Wear.NAMES[i], "small") + 12;
+            ui.round(tx, ty, w, 16, 5, slot == i ? 0xFF3A3E45 : 0xFF1B1D21);
+            ui.text(Wear.NAMES[i], tx + 6, ty + 8, "small", slot == i ? Ui.TEXT : Ui.DIM);
+            area(tx, ty, w, 16, b -> {
+                slot = n;
+                wearScroll = 0;
+                behind = Wear.SLOTS[n].equals("back");
+            });
+            tx += w + 3;
+        }
+        List<Wear.Item> all = Wear.in(Wear.SLOTS[slot]);
+        int from = ty + 22, to = bottom() - (RexSettings.social ? 0 : 26), cell = (sw - 20) / 2, rows = (all.size() + 2) / 2 * 26;
+        wearScroll = Math.clamp(wearScroll, 0, Math.max(0, rows - (to - from)));
+        clipped(sx, from, sw, to - from, () -> {
+            for (int i = 0; i <= all.size(); i++) {
+                Wear.Item it = i == 0 ? null : all.get(i - 1);
+                String on = Social.MINE.get(Wear.SLOTS[slot]), id = it == null ? null : it.id();
+                boolean sel = java.util.Objects.equals(on, id);
+                int cx = sx + 8 + i % 2 * (cell + 4), cy = from + i / 2 * 26 - Math.round(wearScroll);
+                ui.framed(cx, cy, cell, 23, 6, hover(cx, cy, cell, 23) ? 0xFF2B2E34 : 0xFF1D2024, sel ? Theme.accent() : 0xFF1D2024);
+                ui.text(ui.fit(it == null ? "None" : it.name(), cell - 14, "text"), cx + 8, cy + 12, "text", sel ? Ui.TEXT : 0xFFC6CACD);
+                area(cx, cy, cell, 23, b -> Social.putOn(Wear.SLOTS[slot], id));
+            }
+        });
+        if (!RexSettings.social) {
+            ui.text("Only you see this", sx + 10, bottom() - 11, "small", Ui.DIM);
+            button(sx + sw - 104, bottom() - 21, 96, null, "Let others see", 0, () -> go(App.FRIENDS));
+        }
+    }
+
+    /** The player, live, following the mouse. Drawn in Minecraft's units because the game renders it separately. */
+    private void preview(int px, int py, int w, int h) {
+        var player = minecraft.player;
+        if (player == null) return;
+        var state = minecraft.getEntityRenderDispatcher().getRenderer(player).createRenderState(player, 1);
+        if (!(state instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState s)) return;
+        float turn = (float) Math.clamp((px + w / 2.0 - mx) / 4, -45, 45), nod = (float) Math.clamp((py + h / 2.0 - my) / 6, -25, 25);
+        s.lightCoords = 0xF000F0;
+        s.shadowPieces.clear();
+        s.outlineColor = 0;
+        s.nameTag = null;
+        s.bodyRot = (behind ? 0 : 180) + turn * (behind ? -1 : 1);
+        s.yRot = behind ? 0 : turn * .6f;
+        s.xRot = behind ? 0 : -nod * .6f;
+        s.pose = net.minecraft.world.entity.Pose.STANDING;
+        s.boundingBoxHeight = 1.8f;
+        s.scale = 1;
+        var turned = new org.joml.Quaternionf().rotateZ((float) Math.PI).mul(new org.joml.Quaternionf().rotateX((float) Math.toRadians(nod * .3)));
+        float k = ui.scale;
+        ui.g.submitEntityRenderState(state, 42 * k, new org.joml.Vector3f(0, 1.2f, 0), turned, null, Math.round(px * k), Math.round(py * k), Math.round((px + w) * k), Math.round((py + h) * k));
     }
 
     // CreepTV
@@ -307,6 +647,40 @@ public class Phone extends RexScreen {
         chatScroll = 0;
     }
 
+    /** Chat bubbles, newest at the bottom. */
+    private void bubbles(List<Ai.Line> lines, int from, int to, boolean waiting) {
+        clipped(sx, from, sw, to - from, () -> {
+            int total = 0;
+            List<List<String>> wrapped = new ArrayList<>();
+            for (Ai.Line l : lines) {
+                List<String> w = new ArrayList<>();
+                for (String s : l.text().split("\n")) if (!s.isBlank()) w.addAll(ui.wrap(s, sw - 58, "text"));
+                w.replaceAll(s -> ui.fit(s, sw - 40, "text")); // one endless word
+                wrapped.add(w);
+                total += w.size() * 11 + 14;
+            }
+            if (waiting) total += 22;
+            chatScroll = Math.clamp(chatScroll, 0, Math.max(0, total - (to - from)));
+            int ly = total < to - from ? from + 4 : to - total + Math.round(chatScroll);
+            for (int i = 0; i < wrapped.size(); i++) {
+                List<String> w = wrapped.get(i);
+                boolean mine = lines.get(i).mine();
+                int bw = 0, bh = w.size() * 11 + 8;
+                for (String s : w) bw = Math.max(bw, ui.width(s, "text"));
+                int bx = mine ? sx + sw - 8 - bw - 14 : sx + 8;
+                if (ly + bh > from && ly < to) {
+                    ui.round(bx, ly, bw + 14, bh, 7, mine ? Theme.accent() : 0xFF26292E);
+                    for (int k = 0; k < w.size(); k++) ui.text(w.get(k), bx + 7, ly + 10 + k * 11, "text", mine ? Ui.on(Theme.accent()) : Ui.TEXT);
+                }
+                ly += bh + 6;
+            }
+            if (waiting) {
+                ui.round(sx + 8, ly, 34, 16, 7, 0xFF26292E);
+                for (int i = 0; i < 3; i++) ui.round(sx + 16 + i * 7, ly + 6 + (int) (Math.sin(now() * 7 - i) * 2), 4, 4, 2, Ui.DIM);
+            }
+        });
+    }
+
     private void ai() {
         bar("AI Chat");
         iconButton(sx + sw - 26, top(), Icons.TRASH_2, "Clear chat", Ui.DIM, Ai::clear);
@@ -338,35 +712,8 @@ public class Phone extends RexScreen {
             button(sx + sw / 2 - 45, ty + 8, 90, null, "Add my key", 0, Ai::openKeys);
             return;
         }
+        bubbles(Ai.LINES, from, to, Ai.waiting);
         clipped(sx, from, sw, to - from, () -> {
-            int total = 0;
-            List<List<String>> wrapped = new ArrayList<>();
-            for (Ai.Line l : Ai.LINES) {
-                List<String> w = new ArrayList<>();
-                for (String s : l.text().split("\n")) if (!s.isBlank()) w.addAll(ui.wrap(s, sw - 58, "text"));
-                wrapped.add(w);
-                total += w.size() * 11 + 14;
-            }
-            if (Ai.waiting) total += 22;
-            chatScroll = Math.clamp(chatScroll, 0, Math.max(0, total - (to - from)));
-            int ly = to - total + Math.round(chatScroll);
-            if (total < to - from) ly = from + 4;
-            for (int i = 0; i < wrapped.size(); i++) {
-                List<String> w = wrapped.get(i);
-                boolean mine = Ai.LINES.get(i).mine();
-                int bw = 0, bh = w.size() * 11 + 8;
-                for (String s : w) bw = Math.max(bw, ui.width(s, "text"));
-                int bx = mine ? sx + sw - 8 - bw - 14 : sx + 8;
-                if (ly + bh > from && ly < to) {
-                    ui.round(bx, ly, bw + 14, bh, 7, mine ? Theme.accent() : 0xFF26292E);
-                    for (int k = 0; k < w.size(); k++) ui.text(w.get(k), bx + 7, ly + 10 + k * 11, "text", mine ? Ui.on(Theme.accent()) : Ui.TEXT);
-                }
-                ly += bh + 6;
-            }
-            if (Ai.waiting) {
-                ui.round(sx + 8, ly, 34, 16, 7, 0xFF26292E);
-                for (int i = 0; i < 3; i++) ui.round(sx + 16 + i * 7, ly + 6 + (int) (Math.sin(now() * 7 - i) * 2), 4, 4, 2, Ui.DIM);
-            }
             if (Ai.LINES.isEmpty()) {
                 ui.icon(Icons.BOT, sx + sw / 2, from + 60, Ui.DIM);
                 ui.centre("Ask anything", sx + sw / 2, from + 80, "bold", Ui.TEXT);
@@ -677,7 +1024,9 @@ public class Phone extends RexScreen {
     @Override
     public boolean mouseScrolled(double px, double py, double sideways, double amount) {
         if (app == App.SCROLL) next(amount < 0 ? 1 : -1);
-        else if (app == App.AI) chatScroll += (float) amount * 24;
+        else if (app == App.AI || app == App.FRIENDS && page == Page.CHAT) chatScroll += (float) amount * 24;
+        else if (app == App.FRIENDS) friendScroll = Math.max(0, friendScroll - (float) amount * 24);
+        else if (app == App.WARDROBE) wearScroll -= (float) amount * 24;
         else listAt -= (float) amount * 28;
         return true;
     }
@@ -707,6 +1056,10 @@ public class Phone extends RexScreen {
                 next(ky < 0 ? -1 : 1);
                 return true;
             }
+            if (k == GLFW.GLFW_KEY_ESCAPE && app == App.FRIENDS && page != Page.LIST) {
+                leaveChat();
+                return true;
+            }
             if (k == GLFW.GLFW_KEY_ESCAPE && app != null) {
                 go(null);
                 return true;
@@ -717,6 +1070,12 @@ public class Phone extends RexScreen {
             }
         }
         return super.keyPressed(e);
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        Social.reading = null;
     }
 
     /** Opens straight to an app, for tests. */

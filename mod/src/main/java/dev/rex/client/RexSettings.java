@@ -17,6 +17,9 @@ final class RexSettings {
     static int fakeFps = 10;          // Fake FPS multiplier
     static int chaosSeconds = 12;
 
+    static boolean social = false;    // Rex Friends is off until the player turns it on
+    static boolean shareServer = true, socialNotes = true, seeCosmetics = true;
+
     private RexSettings() { }
 
     static void reset() {

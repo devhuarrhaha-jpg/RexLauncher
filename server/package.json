@@ -1,0 +1,7 @@
+{
+  "name": "rex-hub",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node test.js", "deploy": "wrangler deploy" },
+  "devDependencies": { "miniflare": "^4" }
+}

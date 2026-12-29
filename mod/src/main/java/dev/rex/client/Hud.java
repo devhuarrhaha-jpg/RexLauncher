@@ -37,6 +37,7 @@ final class Hud {
         Stats.render(ui, mc);
         HudItem.renderAll(g, mc, false);
         Fun.render(ui, mc);
+        if (!(mc.screen instanceof Phone)) Social.drawNotes(ui);
         String test = Boost.banner();
         if (test != null) pill(ui, test, 24, 0xFFFFFFFF);
         int y = ui.height / 2 + 16;
