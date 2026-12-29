@@ -1,0 +1,10 @@
+{
+  "key.rexclient.menu": "Rex menu",
+  "key.rexclient.zoom": "Rex zoom",
+  "key.rexclient.copy": "Copy coordinates",
+  "key.rexclient.share": "Send coordinates to chat",
+  "key.rexclient.waypoint": "Save spot, or stop guiding",
+  "key.rexclient.stopwatch": "Stopwatch",
+  "key.rexclient.phone": "Rex Phone",
+  "key.rexclient.sneak": "Toggle sneak (needs the module on)"
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "rexclient",
+  "version": "${version}",
+  "name": "Rex Client",
+  "description": "HUD, alerts, waypoints and comfort tweaks in one menu. Press Right Shift in game.",
+  "license": "GPL-3.0-only",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.rex.client.RexClient"
+    ]
+  },
+  "mixins": [
+    "rexclient.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

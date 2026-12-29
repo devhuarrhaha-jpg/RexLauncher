@@ -1,0 +1,22 @@
+{
+  "required": true,
+  "package": "dev.rex.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ZoomMixin",
+    "NameMixin",
+    "TabMixin",
+    "OwnTagMixin",
+    "RingBufferMixin",
+    "FrameEndMixin",
+    "SodiumScanMixin",
+    "GuiRendererMixin",
+    "FrameMixin",
+    "FarEntityMixin",
+    "ParticleMixin",
+    "FakeFpsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
